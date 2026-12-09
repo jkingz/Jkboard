@@ -1,155 +1,180 @@
+<div align="center">
+
 # Jkboard
 
-A project and task management dashboard: Next.js 16 (App Router), React 19, Better Auth, Drizzle over
-Neon Postgres, and shadcn UI on Base UI.
+**Project and task tracking for a single team: every project has an owner, every task an assignee and a due date.**
 
-**Status: pre-production, deployed on Vercel.** Everything below runs against one shared workspace
-with one seeded dataset. There is no tenant model, no role enforced on any write, and no live customer
-yet. The gaps are listed at the bottom of this file rather than hidden.
+[![CI](https://github.com/jkingz/Jkboard/actions/workflows/ci.yml/badge.svg)](https://github.com/jkingz/Jkboard/actions/workflows/ci.yml)
+![Next.js](https://img.shields.io/badge/Next.js-16-132038)
+![TypeScript](https://img.shields.io/badge/TypeScript-7-2A55BD)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-Neon-2A55BD)
 
-## What is real, and what is not
+[**Live demo**](https://jkboard.jkingz.pro/landing)
 
-Read this before trusting any feature list, including the one below it.
+<img src="assets/readme/tour.gif" alt="The landing page, then the Mobile App Redesign board, then the task table" width="900">
 
-| Surface | Today |
-| --- | --- |
-| Sign in / sign up | Real. Better Auth, email and password, credentials in the database. |
-| Dashboard, projects, board, task table, calendar | Real. Server-rendered from `getWorkspaceData()`; edits go through server actions and revalidate. |
-| Members | Real rows — and every member sees and can delete everything, because no server action checks a role. |
-| Roles | Stored, shown and filterable in the team table; **never enforced**. |
-| Invitations | The row is written. **No email is ever sent**, so "Resend invite" is a dead affordance. |
-| Overview chart | **Fabricated.** A hardcoded 12-week array, not a query. |
-| Landing product preview | **Fabricated** by design — it renders sample arrays. |
-| Settings | Not wired to the database. `user`, `account`, `notifications` and `connections` have no persistence; `billing` renders committed JSON. |
-| Tests over the interface | None. No test has ever rendered a component or written a row. |
-| Production hosting | Vercel: a preview per PR, production from `main`, built on Node 26.x from `engines.node`. |
+</div>
 
-Kept honest by the files that own these claims:
-[`docs/architecture.md`](./docs/architecture.md) and
-[`docs/target-state.md`](./docs/target-state.md).
+> [!IMPORTANT]
+> **Pre-production.** One shared Workspace, no permissions between Members, open sign-up, and public demo credentials. Do not put real data in it. See [Security](#security) and [Status](#status).
+
+## Contents
+
+- [Features](#features)
+- [Status](#status)
+- [Architecture](#architecture)
+- [Quick start](#quick-start)
+- [Configuration](#configuration)
+- [Development](#development)
+- [Security](#security)
+- [Deploy](#deploy)
+- [Contributing](#contributing)
+- [License](#license)
 
 ## Features
 
-**Projects and tasks** with a drag-and-drop board · **dashboard** with stats, activity and recent work ·
-**calendar** of deadlines · **team** with per-person workload · **email/password auth** via
-[Better Auth](https://better-auth.com) · **landing page** in the same app.
-
-A visitor can reach a working dashboard without an account: a demo login is offered on the landing page
-and the sign-in form. Its credentials live in `src/lib/demo.ts` and are public by design — a label, not
-a secret. The consequence is that every visitor mutates the **same** rows, so never point a real database
-at it.
-
-## Stack
-
 | | |
 | --- | --- |
+| <img src="assets/readme/board.png" alt="A project board with To do, In progress, In review and Completed columns" width="440"> | **Project boards.** Drag a task between four statuses. The header shows the target date, overdue count, progress and Project team. |
+| <img src="assets/readme/tasks.png" alt="The task table with search, filters and sortable columns" width="440"> | **Task table.** Every task in the Workspace, searchable, filterable by status, project and priority, and sortable. |
+| <img src="assets/readme/phone.png" alt="A project board on a phone with bottom navigation" width="200"> | **From a phone.** The same board, with navigation along the bottom. |
+
+Also: an overview of overdue work and upcoming project targets, a due-date calendar, a team page, email and password sign-in, a one-click demo, light and dark themes, and a public [landing page](https://jkboard.jkingz.pro/landing).
+
+The words used here (Workspace, Member, Owner, Assignee, Reference) mean what [GLOSSARY.md](GLOSSARY.md) says.
+
+## Status
+
+| Surface | Today |
+| --- | --- |
+| Sign in and sign up | Works. Better Auth, email and password, 8 characters minimum. |
+| Overview, projects, board, tasks, calendar | Works. Server-rendered from the database; edits go through server actions. |
+| Team page | Works. A Job title grants no permissions, [by decision](docs/adr/0001-single-trust-team.md). |
+| Invitations | Partial. The rows are written but **no email is sent**, and from reading the code the invitee has no way to set a password. |
+| Settings | **Not persisted.** Billing renders committed JSON. |
+| Landing product preview | Example data, labelled as such. |
+
+Not built: email delivery, multiple Workspaces, role permissions (decided against) and a rule for how production migrations are applied. Design intent lives in [docs/target-state.md](docs/target-state.md); the work lives in [GitHub Issues](https://github.com/jkingz/Jkboard/issues).
+
+## Architecture
+
+<img src="assets/readme/architecture.svg" alt="Reads pass the proxy cookie check and the dashboard layout; writes go through server actions that check membership first" width="900">
+
+One Next.js app. The proxy only checks that a session cookie is present; the dashboard layout verifies the session before rendering, and every server action calls `requireMembership()` again before writing, because an action can be invoked without ever rendering a page.
+
+| Concern | Choice |
+| --- | --- |
 | Framework | Next.js 16 (App Router), React 19 |
-| Language | TypeScript — `tsc` from the 7.x native compiler, with the 6.x API installed alongside for eslint |
-| Styling | Tailwind CSS v4, shadcn `base-nova` on `@base-ui/react` — **not** Radix |
-| Database | PostgreSQL on Neon over `@neondatabase/serverless`, Drizzle ORM |
+| Language | TypeScript 7 (`tsc`), with the 6.x API alongside for eslint |
+| UI | Tailwind CSS v4, shadcn on Base UI (not Radix) |
+| Data | PostgreSQL on Neon over `@neondatabase/serverless`, Drizzle ORM |
 | Auth | Better Auth with the Drizzle adapter |
-| Tables · charts · forms · dnd | TanStack Table · Recharts · React Hook Form + Zod · dnd-kit |
+| Tables, charts, forms, drag and drop | TanStack Table, Recharts, React Hook Form with Zod, dnd-kit |
 
-Three conventions in this stack differ from what training data expects (`proxy.ts`, the `cn` package,
-Base UI portals). They are listed once, with the reason, in
-[`docs/project-context.md`](./docs/project-context.md) → Framework version drift.
+### Data model
 
-## Requirements
+<img src="assets/readme/data-model.svg" alt="Entity-relationship diagram of user, member, project, project_member and task" width="900">
 
-`pnpm` is the only package manager: `pnpm-lock.yaml` is the single committed lockfile, and a second
-lockfile is a bug rather than a style choice.
+Removing a Member passes their Projects to whoever removed them first, because `project.owner_id` is `ON DELETE RESTRICT`. Their Tasks stay, unassigned.
 
-**Node 26.x is pinned** in `engines.node` and `.nvmrc`, and `engineStrict` makes `pnpm install`
-refuse any other Node. CI reads Node from `.nvmrc` and pnpm 10.18.3 from `packageManager`.
+### A task
 
-`pnpm-workspace.yaml` is not a workspace. It exists because pnpm 10 refuses dependency postinstall
-scripts unless they are allowlisted, and `esbuild` and `unrs-resolver` need theirs to place a native
-binary — without it, install fails with `ERR_PNPM_IGNORED_BUILDS`.
+<img src="assets/readme/task-lifecycle.svg" alt="A task moves freely between todo, in-progress, in-review and completed" width="900">
+
+`completed_at` records when the task first became completed and is cleared on reopen. The Reference (`TSK-0042`) is generated by a database sequence.
+
+The diagrams are hand-written SVG in [assets/readme/](assets/readme/); update them when the schema or request path changes. More detail: [docs/architecture.md](docs/architecture.md).
 
 ## Quick start
+
+You need Node 26 (pinned in `.nvmrc`; install refuses other majors), pnpm 10 and a [Neon](https://neon.tech) database. The app uses Neon's HTTP driver, so a plain local Postgres will not work.
 
 ```bash
 pnpm install
 cp .env.example .env.local          # fill in the three values below
-pnpm db:migrate                     # or db:push, against a throwaway database
-pnpm db:seed && pnpm db:seed:auth   # optional: sample rows and the demo accounts
+pnpm db:push                        # creates the schema in an empty database
+pnpm db:seed && pnpm db:seed:auth   # optional: sample data and demo accounts
 pnpm dev                            # http://localhost:3000
 ```
 
+> [!WARNING]
+> `pnpm db:seed` **clears every table** before seeding. It refuses when a user it did not create exists, unless you pass `--force`.
+>
+> `pnpm db:migrate` fails on an empty database: migration `0000` uses the `task_reference_seq` sequence that only `0001` creates. `db:push` gets you a working schema but records no migration history, so a later `db:migrate` on that database would start again from `0000`.
+
+## Configuration
+
 | Variable | What it is |
 | --- | --- |
-| `DATABASE_URL` | Postgres connection string (Neon console → Connection Details) |
-| `BETTER_AUTH_SECRET` | `openssl rand -base64 32` |
-| `BETTER_AUTH_URL` | Base URL the app runs on, e.g. `http://localhost:3000` |
+| `DATABASE_URL` | Neon pooled connection string |
+| `BETTER_AUTH_SECRET` | `openssl rand -base64 32`; keep it the same everywhere that serves the same users |
+| `BETTER_AUTH_URL` | The URL the app is served from, e.g. `http://localhost:3000` |
+| `TEST_DATABASE_URL` | Optional. A scratch Neon branch for the write test; must differ from `DATABASE_URL` |
 
-Two things that bite on a first run:
+Every `db:*` script reads `.env.local`, so it must exist first. `pnpm build` needs the three variables present but not valid. Never commit real values.
 
-- Every `db:*` and seed script runs through `node --env-file=.env.local`, so **`.env.local` must exist
-  before any of them starts** — otherwise the failure is a Node usage message, not a config error.
-- The build needs these variables **present, not valid**. Placeholders build fine, because
-  `(dashboard)` is `force-dynamic` and nothing queries at build time. Deleting `.env.local` is what
-  fails it. Names and empty placeholders are all that ever enter git.
+## Development
 
-The full command list, including the four `db:` verbs and what each one is for, is in
-[`docs/project-context.md`](./docs/project-context.md) → Commands.
+### Checks
 
-## Verifying a change
+The same chain CI runs:
 
 ```bash
-pnpm typecheck && pnpm lint && pnpm test && pnpm build
+pnpm typecheck && pnpm lint && pnpm test:unit && pnpm test:interface && pnpm build
 ```
 
-That chain is necessary and not sufficient: it proves nothing in a browser, so every unit of work ends
-with a live exercise too. The chain, the two test tiers, the reason CI runs only the unit tier, and the
-command that proves the build needs no network are all specified once in
-[`docs/project-context.md`](./docs/project-context.md) → Verification gates. Report the tier that ran; a skipped
-tier is not a pass.
+| Tier | Needs | In CI |
+| --- | --- | --- |
+| Unit | nothing | yes |
+| Interface (jsdom) | nothing | yes |
+| Integration (`pnpm test:integration`) | a real database; skips without one | no, [by decision](docs/adr/0002-integration-tier-stays-local.md) |
+| End to end (`pnpm test:e2e`) | Playwright browsers; landing page only, and asserts copy the page no longer has | no |
 
-## Where the logic sits
+A green CI run does not verify the database schema.
 
-`src/proxy.ts` gates on cookie presence → `(dashboard)/layout.tsx` verifies the session before anything
-renders, and `src/db/actions/session.ts` verifies it again before anything writes →
-`src/db/queries/jkboard.ts` performs every join → `src/data/jkboard-store.tsx` is the only
-client state → `src/db/actions/*.ts` are the only writers. One authority per rule, and what each one
-refuses to prove: [`docs/project-context.md`](./docs/project-context.md) → Cross-cutting authority.
+### Project layout
 
-## Production readiness — what is missing
-
-Each row is a gap that exists today. Not advice.
-
-| Gap |
-| --- |
-| Actions prove the caller is a member, not that the row is theirs or that they may touch it; and no test executes the guard — it has run once, in a hand-driven replay |
-| No role is enforced; `role` is stored and displayed but never branched on |
-| No test has ever written a row |
-| The integration tier runs in no CI job, and that job has no Postgres service |
-| The overview chart is a hardcoded array |
-| Nothing tests rendered UI |
-| Settings routes that never call a server action |
-| No email transport, so invites are never sent |
-| No rule for which migration verb production uses |
-
-The open product questions that gate that list are recorded in
-[`docs/product-overview.md`](./docs/product-overview.md) → Open product questions. The one that changes the shape of the work:
-**single shared workspace, or multi-tenant?**
-
-## Where the knowledge lives
-
-| | |
+| Path | Holds |
 | --- | --- |
-| [`AGENTS.md`](./AGENTS.md) | the rules every change obeys |
-| [`docs/`](./docs/README.md) | commands, schema, routes, conventions — one file per concern |
-| [`tests/README.md`](./tests/README.md) | the test tree and the traps it has already hit |
+| `src/app/` | Routes: `(dashboard)`, `(auth)`, `(legal)`, `landing` |
+| `src/db/` | Schema, queries (reads) and actions (the only writers) |
+| `src/data/` | Types, pure selectors and the client store |
+| `src/components/` | App components; `ui/` holds the shadcn primitives |
+| `drizzle/` | Migrations; never edit an applied one |
+| `scripts/` | Seeding and data fixes |
+| `tests/` | Unit, interface, integration and e2e |
 
-Contributing: Conventional Commits, subject says *why*, body ≤ 4 lines; PR titles are
-`type(scope): imperative summary`; one PR per unit; **draft until CI is green**.
+### Docs
 
-## Provenance and license
+| Doc | What it answers |
+| --- | --- |
+| [GLOSSARY.md](GLOSSARY.md) | What each domain word means |
+| [docs/product-overview.md](docs/product-overview.md) | What it is for and what is out of scope |
+| [docs/architecture.md](docs/architecture.md) | Data, routes, auth and invariants |
+| [docs/project-context.md](docs/project-context.md) | Commands, gates, demo access, framework quirks |
+| [docs/code-standards.md](docs/code-standards.md), [docs/ui.md](docs/ui.md) | How code and interface are written |
+| [docs/adr/](docs/adr/) | Decisions and why |
+| [AGENTS.md](AGENTS.md) | Rules for coding agents |
 
-Built on top of the open-source [shadcn Dashboard + Landing Page Template](https://github.com/shadcnstore/shadcn-dashboard-landing-template)
-by [ShadcnStore](https://shadcnstore.com), extended with authentication, a Postgres data layer and
-Jkboard's project and task features.
+## Security
 
-That template is MIT-licensed. **This repo declares no license**: `package.json` is `private: true` with
-no `license` field, and there is no `LICENSE` file. That is a decision for the owner, not an agent — so
-do not assume this may be redistributed.
+- **Trust model:** one team that trusts each other. Any Member can create, edit and delete anything ([ADR 0001](docs/adr/0001-single-trust-team.md)).
+- **Open sign-up:** anyone who can reach the site can register and becomes a Member with that same access.
+- **Demo:** the credentials in `src/lib/demo.ts` are public. Never run the demo accounts against a database with real data.
+- **Writes:** every server action checks the session and membership, then validates its input with Zod.
+- **Server only:** the database client is marked `server-only`, so it cannot reach the browser bundle.
+- **Sessions:** one week, cached in a signed cookie for 5 minutes, so signing out elsewhere can take that long to land.
+
+## Deploy
+
+Vercel builds a preview for every pull request and production from `main`, using Node from `engines.node`. Functions run in `sin1` ([vercel.json](vercel.json)), next to the Neon database in `ap-southeast-1`.
+
+Set the three required variables in the Vercel project. Migrations are not run by the deploy; apply them yourself.
+
+## Contributing
+
+Read [AGENTS.md](AGENTS.md) first. In short: one pull request per unit of work, Conventional Commits, titles as `type(scope): imperative summary`, and draft until CI is green.
+
+## License
+
+This repository declares no license, so do not assume it may be redistributed. It is built on the MIT-licensed [shadcn Dashboard + Landing Page Template](https://github.com/shadcnstore/shadcn-dashboard-landing-template) by [ShadcnStore](https://shadcnstore.com).
